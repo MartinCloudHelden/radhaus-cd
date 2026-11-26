@@ -1,58 +1,18 @@
-# Aufgabe 2: Image bauen
+# Aufgabe 2: Image bauen und ablegen
 
-⏱ ca. 15 Minuten · [Zurück zur Übersicht](../README.md)
+⏱ ca. 15 Minuten · [Zurück zur Übersicht](../README.md) · Folien: *Build once, deploy many* · *Versionen*
 
-## Ziel
+## Worum geht es?
 
-Aus dem getesteten Code wird **genau einmal** ein Container-Image gebaut. Es bekommt als Tag den **Commit-SHA** – so lässt sich jedes Image eindeutig einem Commit zuordnen. Dieses eine Image geht später nach Staging und Produktion: *Build once, deploy many*.
+Aus dem getesteten Code wird **genau einmal** ein Container-Image gebaut. Es bekommt als Namen den **Commit-SHA** – so lässt sich jedes Image eindeutig einem Stand im Code zuordnen. Danach kommt es in die **Registry**, den zentralen Ablageort für Images. Von dort holen es später Staging und Produktion: *Build once, deploy many*.
 
-## Aufgabe
+Du musst nichts selbst programmieren. Du legst eine Datei an, fügst den Baustein ein und **beobachtest**, was passiert.
 
-Lege die Datei `.github/workflows/cd.yml` an. Der Workflow soll
+## Schritt für Schritt
 
-1. `CD` heißen,
-2. bei `push` auf `main` starten und zusätzlich von Hand (`workflow_dispatch`),
-3. für den ganzen Workflow nur `contents: read` erlauben,
-4. einen Job **`test`** haben – kopiere dafür den Job `test` aus `ci.yml`,
-5. einen Job **`build`** haben, der erst nach `test` startet und
-   1. den Code holt,
-   2. den Image-Namen festlegt – diesen Step bekommst du fertig (siehe unten),
-   3. das Image baut: `docker build` mit dem Namen aus `$IMAGE` als Tag und dem Commit-SHA als Build-Argument `GIT_SHA`.
-
-Diesen Step übernimmst du unverändert:
-
-```yaml
-      - name: Image-Namen festlegen
-        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}:${GITHUB_SHA}" >> "$GITHUB_ENV"
-```
-
-Er schreibt den Image-Namen in die Umgebungsvariable `IMAGE`, die alle folgenden Steps des Jobs kennen. `${GITHUB_REPOSITORY,,}` wandelt `DeinName/radhaus-cd` in Kleinbuchstaben um – Docker erlaubt in Image-Namen keine Großbuchstaben.
-
-Committe direkt auf `main` (oder per PR, wenn du ein Ruleset hast).
-
-## Geschafft, wenn …
-
-- im Tab **Actions** ein Lauf `CD` mit den Jobs `test` → `build` grün ist,
-- im Log von `build` am Ende `naming to ghcr.io/…/radhaus-cd:<40-stelliger SHA>` steht.
-
-## Fragen zum Nachdenken
-
-- Warum ist der Commit-SHA ein besserer Tag als `latest`?
-- Wo ist das Image jetzt – und was passiert damit, wenn der Job endet?
-
-<details>
-<summary>Tipp 1: Der <code>docker build</code>-Befehl</summary>
-
-```bash
-docker build --build-arg GIT_SHA="$GITHUB_SHA" --tag "$IMAGE" .
-```
-
-Der Punkt am Ende heißt: Baue mit dem `Dockerfile` im aktuellen Verzeichnis. Auf den GitHub-Runnern ist Docker schon installiert. [Docker: `docker build`](https://docs.docker.com/reference/cli/docker/buildx/build/)
-
-</details>
-
-<details>
-<summary>Tipp 2: Gerüst</summary>
+1. Öffne im Repository **Add file → Create new file**.
+2. Dateiname: `.github/workflows/cd.yml` (mit Punkt am Anfang, die Schrägstriche legen die Ordner an).
+3. Füge diesen Inhalt ein:
 
 ```yaml
 name: CD
@@ -67,22 +27,142 @@ permissions:
 
 jobs:
   test:
-    # aus ci.yml kopieren
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python -m pytest -q --cov=shop --cov-report=term-missing --cov-fail-under=90
 
   build:
     needs: test
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@v7
       - name: Image-Namen festlegen
         run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}:${GITHUB_SHA}" >> "$GITHUB_ENV"
       - name: Image bauen
-        run: # Tipp 1
+        run: docker build --build-arg GIT_SHA="$GITHUB_SHA" --tag "$IMAGE" .
+      - name: Bei GHCR anmelden
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Image pushen
+        run: docker push "$IMAGE"
 ```
+
+4. **Commit changes** → direkt auf `main`.
+5. Öffne den Tab **Actions** und klicke auf den neuen Lauf **CD**.
+
+## Was steht da?
+
+| Zeilen | Bedeutung | Folie |
+|---|---|---|
+| `on: push: branches: [main]` | Läuft bei jeder Änderung auf `main` | Dienstag: Events |
+| `test:` | Erst testen – nichts Ungetestetes wird gebaut | Dienstag: Gates |
+| `needs: test` | `build` startet nur, wenn `test` grün ist | Dienstag: `needs` |
+| `packages: write` | **Nur dieser Job** darf in die Registry schreiben | Least Privilege |
+| `IMAGE=ghcr.io/…:${GITHUB_SHA}` | Name des Images = Repository + Commit-SHA | Versionen |
+| `docker build` / `docker push` | Image bauen, dann in die Registry legen | Build once |
+| `password: ${{ secrets.GITHUB_TOKEN }}` | Automatischer, kurzlebiger Schlüssel – kein selbst angelegtes Passwort | Secrets |
+
+## Beobachten
+
+- Im Lauf siehst du zwei Kästen: `test` → `build`. Der Pfeil ist das Gate.
+- Klicke auf `build` → Step **Image pushen**. Am Ende steht `digest: sha256:…`.
+- Geh zur Startseite deines Repositorys. Rechts unter **Packages** steht jetzt `radhaus-cd`. Klick darauf: Der Tag ist ein 40-stelliger SHA.
+
+## Geschafft, wenn …
+
+- der Lauf `CD` mit `test` → `build` grün ist,
+- unter **Packages** das Image mit dem Commit-SHA als Tag liegt.
+
+## Zum Mitnehmen für die Prüfung
+
+**Warum ist der Commit-SHA ein besserer Name als `latest`?**
+
+<details>
+<summary>Antwort</summary>
+
+Der SHA zeigt eindeutig auf genau einen Stand des Codes. `latest` heißt nur „zuletzt hochgeladen“ und ändert sich ständig. Damit weiß niemand, was läuft, und ein Rollback auf „das vorherige `latest`“ ist nicht möglich.
+
+</details>
+
+**Warum bekommt nur `build` das Recht `packages: write`?**
+
+<details>
+<summary>Antwort</summary>
+
+Least Privilege: Nur dieser Job muss schreiben. Wird ein anderer Job manipuliert, kann er kein Image in der Registry überschreiben.
+
+</details>
+
+<details>
+<summary>Die komplette <code>cd.yml</code> nach dieser Aufgabe – zum Vergleich</summary>
+
+```yaml
+name: CD
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python -m pytest -q --cov=shop --cov-report=term-missing --cov-fail-under=90
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Image-Namen festlegen
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}:${GITHUB_SHA}" >> "$GITHUB_ENV"
+      - name: Image bauen
+        run: docker build --build-arg GIT_SHA="$GITHUB_SHA" --tag "$IMAGE" .
+      - name: Bei GHCR anmelden
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Image pushen
+        run: docker push "$IMAGE"
+```
+
+</details>
+
+<details>
+<summary>Tipp: Der Lauf ist rot</summary>
+
+- `invalid reference format: repository name must be lowercase` → Hast du den Step **Image-Namen festlegen** unverändert übernommen? `${GITHUB_REPOSITORY,,}` macht alles klein.
+- `denied` oder `unauthorized` beim Push → Steht `packages: write` unter `build`? Ist die Einrückung gleich wie im Baustein?
+- `mapping values are not allowed` oder Ähnliches → Einrückung. YAML braucht **Leerzeichen**, keine Tabs. Vergleiche mit der kompletten Datei oben.
 
 </details>
 
 ## Doku
 
-- [GitHub: Umgebungsvariablen mit `GITHUB_ENV` setzen](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands#setting-an-environment-variable)
-- [GitHub: Standard-Umgebungsvariablen wie `GITHUB_SHA`](https://docs.github.com/en/actions/reference/workflows-and-actions/variables#default-environment-variables)
+- [GitHub: Docker-Images veröffentlichen](https://docs.github.com/en/actions/tutorials/publish-packages/publish-docker-images)
+- [GitHub: Container Registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry)

@@ -10,8 +10,6 @@ Test → Image bauen → Scan → Registry → Staging + Smoke Test → Freigabe
 
 Alles läuft innerhalb von GitHub – du brauchst **kein Cloud-Konto**. „Produktion“ ist in dieser Übung eine Statusseite auf GitHub Pages, die zeigt, welche Version und welches Image gerade live sind.
 
-**Du programmierst kein Python.** Shop, Tests, Dockerfile und die Hilfsskripte sind fertig. Du schreibst Workflow-Dateien, liest Logs und richtest Einstellungen in GitHub ein.
-
 ## Dateien
 
 ```text
@@ -47,25 +45,22 @@ Alle Aufgaben lassen sich im Browser lösen (Taste `.` im Repository öffnet den
 
 ## Ablauf
 
-| Nr. | Aufgabe | Zeit | Thema aus den Folien |
-|---|---|---|---|
-| 1 | [Ankommen](aufgaben/01-ankommen.md) | 5 Min | Stand vom Dienstag |
-| 2 | [Image bauen](aufgaben/02-image-bauen.md) | 15 Min | Build once, Versionierung per Commit-SHA |
-| 3 | [Image scannen](aufgaben/03-image-scannen.md) | 15 Min | Lieferkette, Trivy, Shift Left |
-| 4 | [Image in die Registry](aufgaben/04-registry.md) | 10 Min | GHCR, `permissions`, Login ohne Passwort |
-| 5 | [Staging mit Smoke Test](aufgaben/05-staging.md) | 15 Min | Environments, Smoke Test |
-| 6 | [Freigabe und Produktion](aufgaben/06-produktion.md) | 25 Min | Continuous Delivery, Audit-Trail |
+| Nr. | Aufgabe | Zeit | Theorie dazu | Typische Prüfungsfrage |
+|---|---|---|---|---|
+| 1 | [Ankommen](aufgaben/01-ankommen.md) | 5 Min | Rückblick Dienstag | – |
+| 2 | [Image bauen und ablegen](aufgaben/02-image-bauen.md) | 15 Min | Build once, Versionen | Wie stellen Sie sicher, dass in Produktion läuft, was getestet wurde? |
+| 3 | [Image scannen](aufgaben/03-image-scannen.md) | 15 Min | Lieferkette, Shift Left | Wie schützen Sie die Pipeline vor unsicheren Abhängigkeiten? |
+| 4 | [Staging mit Smoke Test](aufgaben/04-staging.md) | 10 Min | Testszenarien, Environments | Welche Tests für welches Risiko? |
+| 5 | [Freigabe und Produktion](aufgaben/05-produktion.md) | 20 Min | Delivery, Audit-Trail | Wie weisen Sie nach, wer was freigegeben hat? |
+
+Ab Aufgabe 2 bekommst du die **YAML-Bausteine fertig zum Einfügen**. Jede Aufgabe erklärt in einer Tabelle, was die Zeilen bedeuten, sagt dir, worauf du im Lauf **achten** sollst, und endet mit Fragen **zum Mitnehmen für die Prüfung** – mit aufklappbarer Antwort.
 
 **Zusatzaufgaben** für alle, die früher fertig sind:
 
 | Nr. | Aufgabe | Thema |
 |---|---|---|
 | Z1 | [Rollback](aufgaben/z1-rollback.md) | Wiederherstellung ohne Neubau |
-| Z2 | [SBOM erzeugen](aufgaben/z2-sbom.md) | Software-Stückliste, Artefakte |
-| Z3 | [Dependabot](aufgaben/z3-dependabot.md) | Updates für Pakete, Basis-Image, Actions |
-| Z4 | [Caching](aufgaben/z4-caching.md) | Schnellere Pipelines |
-
-Jede Aufgabe hat einen Abschnitt **„Geschafft, wenn …“** und aufklappbare **Tipps**. Versuch es zuerst ohne.
+| Z2 | [SBOM erzeugen](aufgaben/z2-sbom.md) | Software-Stückliste |
 
 ## Was am Ende entsteht
 
@@ -74,22 +69,19 @@ Eine zweite Workflow-Datei `.github/workflows/cd.yml`, die bei jedem Push auf `m
 | Job | Macht | Neu in Aufgabe |
 |---|---|---|
 | `test` | Tests – nichts Ungetestetes wird gebaut | 2 |
-| `build` | Image bauen, scannen, in die Registry pushen | 2, 3, 4 |
-| `staging` | Image aus der Registry starten, Smoke Test | 5 |
-| `freigabe` | wartet, bis ein Mensch zustimmt | 6 |
-| `produktion` | Statusseite auf GitHub Pages veröffentlichen | 6 |
+| `build` | Image bauen, scannen, in die Registry legen | 2, 3 |
+| `staging` | Image aus der Registry starten, Smoke Test | 4 |
+| `freigabe` | wartet, bis ein Mensch zustimmt | 5 |
+| `produktion` | Statusseite auf GitHub Pages veröffentlichen | 5 |
 
 ## Wenn etwas nicht funktioniert
 
 | Beobachtung | Prüfe zuerst |
 |---|---|
-| `invalid reference format: repository name must be lowercase` | Wird der Image-Name mit dem Step aus Aufgabe 2 in Kleinbuchstaben umgewandelt? |
+| Fehler wie `mapping values are not allowed` | Einrückung: YAML braucht Leerzeichen, keine Tabs. Jede Aufgabe hat unten die **komplette Datei zum Vergleich**. |
+| `invalid reference format: repository name must be lowercase` | Ist der Step **Image-Namen festlegen** unverändert übernommen? Er wandelt in Kleinbuchstaben um. |
 | `denied: permission_denied` oder `unauthorized` beim Push oder Pull | Hat der Job `packages: write` (Push) bzw. `packages: read` (Pull)? Läuft `docker/login-action` **vor** dem Push/Pull? |
-| Trivy-Step ist rot | Das ist in Aufgabe 3 Absicht. Lies die Tabelle im Log: Welche Bibliothek, welche Version, welche Version behebt es? |
+| Trivy-Step ist rot | Das ist in Aufgabe 3 Absicht. Lies die Tabelle im Log. Jede Zeile hat ihre eigene Fixed Version – nimm die aktuelle Version der Bibliothek. |
 | Smoke Test: „antwortet nicht auf /health“ | Unter dem Fehler steht das Container-Log. Steht dort ein Python-Fehler? |
 | Job `freigabe` wartet nicht | Ist im Environment `production` ein **Required reviewer** eingetragen? Heißt das Environment im Workflow genau gleich? |
 | Pages-Deployment scheitert | Ist unter **Settings → Pages** als Quelle **GitHub Actions** gewählt? Hat der Job `pages: write` und `id-token: write`? |
-
-## Sicherheit
-
-Diese Übung braucht **keine selbst angelegten Secrets**. Für die Registry nutzt du das automatische `GITHUB_TOKEN`, das nur für den jeweiligen Lauf gilt. Gib jedem Job nur die Rechte, die er braucht.

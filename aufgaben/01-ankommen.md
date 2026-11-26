@@ -4,7 +4,7 @@
 
 ## Ziel
 
-Du verschaffst dir einen Überblick über den Stand vom Dienstag und die neuen Dateien.
+Du verschaffst dir einen Überblick über den Stand vom Dienstag und die neuen Dateien. Ab Aufgabe 2 bekommst du die YAML-Bausteine fertig zum Einfügen – du musst nichts programmieren. Wichtig ist, dass du **beobachtest**, was die Pipeline tut, und es mit den Folien verbindest.
 
 ## Aufgabe
 
@@ -13,7 +13,6 @@ Du verschaffst dir einen Überblick über den Stand vom Dienstag und die neuen D
    - `Dockerfile`: Wie viele Stufen hat der Build? Als welcher Benutzer läuft der Shop?
    - `scripts/smoke-test.sh`: Welche zwei Dinge prüft der Smoke Test?
    - `requirements.txt`: Welche Bibliothek in welcher Version braucht der Shop?
-3. Optional: Lege das Ruleset vom Dienstag (Aufgabe 6) auch hier an – Pflicht-Checks `test` und `lint`.
 
 ## Geschafft, wenn …
 

@@ -1,0 +1,70 @@
+name: Rollback
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: 'Voller Commit-SHA der Version, die wieder live gehen soll'
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  staging:
+    runs-on: ubuntu-latest
+    environment: staging
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+      - name: Image-Namen festlegen
+        env:
+          COMMIT: ${{ inputs.commit }}
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}:${COMMIT}" >> "$GITHUB_ENV"
+      - name: Bei GHCR anmelden
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Smoke Test
+        run: bash scripts/smoke-test.sh "$IMAGE"
+
+  freigabe:
+    needs: staging
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - env:
+          COMMIT: ${{ inputs.commit }}
+        run: echo "Rollback freigegeben auf $COMMIT"
+
+  produktion:
+    needs: freigabe
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+      - name: Image-Namen festlegen
+        env:
+          COMMIT: ${{ inputs.commit }}
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}:${COMMIT}" >> "$GITHUB_ENV"
+      - name: Statusseite erzeugen
+        run: bash scripts/statusseite.sh "$IMAGE"
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: public
+      - id: deployment
+        uses: actions/deploy-pages@v5
